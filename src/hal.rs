@@ -371,27 +371,32 @@ unsafe fn open_vendor(
         }
     }
 
+    let vendor = vendor.to_string_lossy();
     for dir in ["/odm/lib64/hw", "/vendor/lib64/hw"] {
-        let path = format!("{dir}/fingerprint.{}.so", vendor.to_string_lossy());
-        if !std::path::Path::new(&path).exists() {
-            continue;
-        }
-        let Ok(cpath) = CString::new(path.as_str()) else {
-            continue;
-        };
-        let handle = unsafe { dlopen(cpath.as_ptr(), RTLD_NOW | RTLD_LOCAL) };
-        if handle.is_null() {
-            crate::logd!("hal=direct-open-error path={path}");
-            continue;
-        }
-        let sym = unsafe { dlsym(handle, c"HMI".as_ptr()) };
-        if sym.is_null() {
-            crate::logd!("hal=direct-symbol-error path={path}");
-            continue;
-        }
-        if let Some(dev) = unsafe { open_module(sym as *mut HwModule) } {
-            crate::logi!("hal=direct-open path={path}");
-            return Some((dev, handle));
+        // evergreen/evergo vendor trees ship the legacy blobs renamed as
+        // fingerprint.fpc.default.so / fingerprint.goodix.default.so (or .mt6833.so).
+        for suffix in ["", ".default", ".mt6833"] {
+            let path = format!("{dir}/fingerprint.{vendor}{suffix}.so");
+            if !std::path::Path::new(&path).exists() {
+                continue;
+            }
+            let Ok(cpath) = CString::new(path.as_str()) else {
+                continue;
+            };
+            let handle = unsafe { dlopen(cpath.as_ptr(), RTLD_NOW | RTLD_LOCAL) };
+            if handle.is_null() {
+                crate::logd!("hal=direct-open-error path={path}");
+                continue;
+            }
+            let sym = unsafe { dlsym(handle, c"HMI".as_ptr()) };
+            if sym.is_null() {
+                crate::logd!("hal=direct-symbol-error path={path}");
+                continue;
+            }
+            if let Some(dev) = unsafe { open_module(sym as *mut HwModule) } {
+                crate::logi!("hal=direct-open path={path}");
+                return Some((dev, handle));
+            }
         }
     }
     None

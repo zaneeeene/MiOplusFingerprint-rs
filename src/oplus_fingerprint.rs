@@ -316,7 +316,9 @@ impl OplusFingerprint {
 
     fn disarm_with(&self, reason: &str) {
         state_lock(&self.state).armed = false;
-        crate::touchfeature::set_touch_mode(0);
+        if self.daemon.fod().is_enabled() {
+            crate::touchfeature::set_touch_mode(0);
+        }
         let fod = self.daemon.fod();
         fod.on_ext_cmd(4, 0);
         fod.on_ext_cmd(1, 0);
@@ -387,13 +389,17 @@ impl OplusFingerprint {
             self.schedule_backlight_restore();
             self.schedule_refresh_rate_restore();
         }
-        if value == SCREEN_DOZE {
+        if value == SCREEN_DOZE && self.daemon.fod().is_enabled() {
             crate::xiaomi_display::aod_doze();
         }
         logi!("screen val={value} auth_reset={reset_auth} arm={should_arm} disarm={should_disarm}");
     }
 
     fn schedule_backlight_restore(&self) {
+        // HBM/backlight restore is a UDFPS-only workaround; side sensors never touch HBM.
+        if !self.daemon.fod().is_enabled() {
+            return;
+        }
         if self
             .backlight_guard
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -435,6 +441,9 @@ impl OplusFingerprint {
     }
 
     fn schedule_refresh_rate_restore(&self) {
+        if !self.daemon.fod().is_enabled() {
+            return;
+        }
         if self
             .fps_guard
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -755,9 +764,15 @@ impl Remotable for PanelFeature {
                 let requested: i32 = data.read()?;
                 match feature {
                     FEATURE_UDFPS_TYPE => {
+                        // Side-mounted sensor (evergreen/evergo): advertise no UDFPS type.
+                        let value = if crate::hal::sensor_type_from_props() == 4 {
+                            0
+                        } else {
+                            UDFPS_TYPE_VALUE
+                        };
                         write_ok(reply)?;
                         reply.write(&0i32)?;
-                        reply.write(&[UDFPS_TYPE_VALUE][..])?;
+                        reply.write(&[value][..])?;
                     }
                     FEATURE_COLOR_CALIBRATION => {
                         let valid = requested > 0 && requested <= 32;
@@ -824,19 +839,23 @@ impl Remotable for PanelFeature {
                         // SmoothTransitionController: 3 = setDisplayStateByCurrentAodStyleType,
                         // 11 = enterTransitionScreenStateControl. Triggered on all AOD themes
                         // including Workshop/Wallpaper themes that do not call feature 195.
-                        if value == 3 || value == 11 {
+                        if (value == 3 || value == 11)
+                            && crate::hal::sensor_type_from_props() != 4
+                        {
                             crate::xiaomi_display::aod_doze();
                         }
                         0
                     }
                     FEATURE_AOD_LIGHT | FEATURE_DOZE_STATE => {
-                        if value == 0 || value == 1 {
+                        if (value == 0 || value == 1)
+                            && crate::hal::sensor_type_from_props() != 4
+                        {
                             crate::xiaomi_display::aod_doze();
                         }
                         0
                     }
                     FEATURE_AOD_AREA | FEATURE_FAKE_AOD => {
-                        if value != 0 {
+                        if value != 0 && crate::hal::sensor_type_from_props() != 4 {
                             crate::xiaomi_display::aod_doze();
                         }
                         0

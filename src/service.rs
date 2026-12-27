@@ -185,6 +185,10 @@ impl Daemon {
         self.hal.is_some()
     }
 
+    pub fn fod_enabled(&self) -> bool {
+        self.fod.is_enabled()
+    }
+
     fn shared(&self) -> std::sync::MutexGuard<'_, Shared> {
         self.shared.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -459,7 +463,9 @@ fn dispatch_notify(daemon: &Arc<Daemon>, msg: &FingerprintMsg) {
                     if daemon.sensor_type & 0xfe == 2 {
                         add_failed_attempts(daemon);
                     }
-                    crate::touchfeature::set_auth_state(1);
+                    if daemon.fod.is_enabled() {
+                        crate::touchfeature::set_auth_state(1);
+                    }
                 }
             } else {
                 daemon.fod.reset_anti_mistouch_count();
@@ -470,7 +476,9 @@ fn dispatch_notify(daemon: &Arc<Daemon>, msg: &FingerprintMsg) {
                     }
                 }
                 reset_lockout_state(daemon, false);
-                crate::touchfeature::set_auth_state(0);
+                if daemon.fod.is_enabled() {
+                    crate::touchfeature::set_auth_state(0);
+                }
                 crate::oplus_fingerprint::on_auth_success();
                 daemon.set_global_status(GS_IDLE);
             }
@@ -709,7 +717,9 @@ fn sensor_props() -> SensorProps {
         (210, 210),
     );
     let radius = (size.0 / 2).max(1);
-    let sensor_type = FingerprintSensorType(hal::sensor_type_from_props() as i8);
+    let sensor_type_value = hal::sensor_type_from_props();
+    let sensor_type = FingerprintSensorType(sensor_type_value as i8);
+    let is_side = sensor_type_value == 4;
 
     SensorProps {
         commonProps: CommonProps {
@@ -734,17 +744,23 @@ fn sensor_props() -> SensorProps {
             ],
         },
         sensorType: sensor_type,
-        sensorLocations: vec![SensorLocation {
-            displayId: 0,
-            sensorLocationX: location.0 + radius,
-            sensorLocationY: location.1 + size.1 / 2,
-            sensorRadius: radius,
-            display: String::new(),
-            sensorShape: SensorShape::CIRCLE,
-        }],
+        // Side-mounted power-button sensors have no display location.
+        sensorLocations: if is_side {
+            Vec::new()
+        } else {
+            vec![SensorLocation {
+                displayId: 0,
+                sensorLocationX: location.0 + radius,
+                sensorLocationY: location.1 + size.1 / 2,
+                sensorRadius: radius,
+                display: String::new(),
+                sensorShape: SensorShape::CIRCLE,
+            }]
+        },
         supportsNavigationGestures: false,
         supportsDetectInteraction: false,
-        halHandlesDisplayTouches: true,
+        // Side sensors do not receive display touch events from the HAL.
+        halHandlesDisplayTouches: !is_side,
         halControlsIllumination: false,
         touchDetectionParameters: None,
     }

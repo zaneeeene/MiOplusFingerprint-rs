@@ -21,8 +21,13 @@ fn main() {
     let hal = hal::Hal::open().map(Arc::new);
     drop(notify_tx);
     let daemon = Daemon::start(hal, notify_rx);
+    let fod_enabled = daemon.fod_enabled();
     mfp_daemon::oplus_fingerprint::start(daemon.clone());
-    mfp_daemon::pickup::start();
+    // Pickup/AOD/single-tap helpers only make sense for UDFPS devices with AOD.
+    // POCO M4 Pro 5G is an LCD side-sensor device, so leave them off.
+    if fod_enabled {
+        mfp_daemon::pickup::start();
+    }
 
     let fingerprint =
         BnFingerprint::new_binder(Fingerprint::new(daemon.clone()), BinderFeatures::default());

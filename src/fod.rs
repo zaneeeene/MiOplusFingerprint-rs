@@ -164,11 +164,19 @@ impl FodEngine {
     }
 
     pub fn start(hal: Option<Arc<Hal>>) -> Arc<Self> {
-        let enabled =
+        let prop_enabled =
             hal::get_prop("ro.hardware.fp.fod.touch.ctl.version").as_deref() == Some("2.0");
+        // POCO M4 Pro 5G (evergreen) uses a side-mounted FPC/Goodix sensor:
+        // ro.hardware.fp.sideCap=true -> sensor type 4. Never arm UDFPS/HBM/touch-gate logic.
+        let side_sensor = hal::sensor_type_from_props() == 4;
+        let enabled = prop_enabled && !side_sensor;
         if !enabled {
-            logi!("fod=disabled reason=prop");
-            return Arc::new(Self::new(enabled, hal, None));
+            if side_sensor {
+                logi!("fod=disabled reason=side-sensor");
+            } else {
+                logi!("fod=disabled reason=prop");
+            }
+            return Arc::new(Self::new(false, hal, None));
         }
 
         let hbm_file = match open_disp_feature() {
