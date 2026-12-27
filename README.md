@@ -1,5 +1,7 @@
 # MiOplusFingerprint-rs
 
+> POCO M4 Pro 5G (`evergreen` / `evergo`) adaptation — see [CHANGELOG.md](CHANGELOG.md) for changes and credits.
+
 This project is based on [hoshikv/mfp-daemon-rs](https://github.com/hoshikv/mfp-daemon-rs).
 
 It is a native Rust implementation of the Android fingerprint AIDL HAL with an
@@ -8,39 +10,6 @@ original daemon supplies the legacy vendor HAL integration, FOD engine, and
 TouchFeature client. This project adds the Oplus session bridge, ColorOS touch
 notifications, local HBM handling, and the panel-feature fallback used during
 boot.
-
-## POCO M4 Pro 5G (evergreen / evergo) side-sensor adaptation
-
-The POCO M4 Pro 5G has a side-mounted power-button fingerprint sensor (FPC1542
-or Goodix, kernel `CONFIG_INPUT_FINGERPRINT_FPC1542=y` + `goodix/` on SPI5) and
-an IPS LCD, so the optical UDFPS/ColorOS animation path from the original target
-does not apply. This branch keeps the AIDL fingerprint HAL + Xiaomi extension
-bridge and disables the optical-only parts at runtime:
-
-- `ro.hardware.fp.sideCap=true` produces sensor type `4` (`POWER_BUTTON`);
-  `getSensorProps()` returns no `sensorLocations` and
-  `halHandlesDisplayTouches=false`.
-- `FodEngine::start()` refuses to enable when the sensor type is side-mounted
-  (in addition to the existing `ro.hardware.fp.fod.touch.ctl.version=2.0` gate),
-  so `/dev/mi_display/disp_feature`, HBM ioctls, `fod_press_status`, the touch
-  evdev monitor and TouchFeature mode 10/35/41 calls are never armed.
-- The panel-feature stub still boots for the ColorOS framework, but feature 211
-  (UDFPS type) reports `0` on side-sensor devices and AOD/doze display hooks are
-  skipped (LCD has no AOD).
-- Backlight/refresh-rate restore and the `pickup` AOD/raise-to-wake helper are
-  skipped on side-sensor devices (`main()` only starts `pickup` when FOD is
-  enabled).
-- The legacy vendor HAL is still loaded through `libhardware`; direct-open
-  fallbacks now also probe `fingerprint.<vendor>.default.so` and
-  `fingerprint.<vendor>.mt6833.so`, matching the evergreen/everpal vendor trees
-  (`fpc` and `goodix` are both probed, and `persist.vendor.sys.fp.vendor` is
-  respected when set).
-
-Deployment must disable the stock fingerprint service
-(`android.hardware.biometrics.fingerprint@2.3-service.xiaomi` / `vendor.fps_hal`)
-before starting `mfp-daemon`, because both open the same SPI fingerprint HAL.
-Device init already chowns the SPI5 sysfs nodes to `system` and creates
-`/dev/goodix_fp`; run the daemon as `system` with group `system input`.
 
 ## Project structure
 
