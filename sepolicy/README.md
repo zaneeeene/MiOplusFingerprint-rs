@@ -1,8 +1,13 @@
 # Sufficient sepolicy overlay for MiOplusFingerprint-rs on POCO M4 Pro 5G
 
+SELinux target: **vndk 31 / vendor sepolicy 31.0** (evergreen Android 12 vendor).
+These are source `.te`/contexts files compiled with the device policy, so no
+`_31_0` CIL suffix is required.
+
 Target tree: `device/xiaomi/mt6833-common` + `device/xiaomi/everpal` (also
 `evergo`/`evergreen` variants), built with
-`device/mediatek/sepolicy_vndr` (LineageOS/Android 13+ AIDL fingerprint HAL).
+`device/mediatek/sepolicy_vndr` (vndk 31 vendor policy; AIDL fingerprint HAL
+for an Android 13+ framework).
 
 ## Files to install
 
