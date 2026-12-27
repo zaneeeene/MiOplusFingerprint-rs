@@ -1,0 +1,6 @@
+# MiOplusFingerprint-rs (side-mounted FPC/Goodix)
+service mfp-daemon /vendor/bin/hw/mfp-daemon
+    class hal
+    user system
+    group system input
+    shutdown critical

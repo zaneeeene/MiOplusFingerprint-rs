@@ -1,0 +1,82 @@
+# MiOplusFingerprint-rs (mfp-daemon) — POCO M4 Pro 5G (evergreen/evergo)
+#
+# Drop-in replacement for:
+#   device/xiaomi/mt6833-common/sepolicy/vendor/hal_fingerprint_default.te
+#
+# It keeps the existing everpal/evergo fingerprint rules and adds the rules
+# required by the Rust AIDL HAL (side-mounted FPC/Goodix sensor, no optical FOD).
+#
+# For the vendor AIDL service names, also add the entries in service_contexts
+# and the mfp-daemon binary label in file_contexts.add.
+
+# ---------------------------------------------------------------------------
+# Existing everpal/evergo rules (kept for the legacy blobs / SPI driver)
+# ---------------------------------------------------------------------------
+add_hwservice(hal_fingerprint_default, vendor_hal_fingerprint_hwservice_xiaomi)
+
+allow hal_fingerprint_default vendor_sysfs_fingerprint:{file chr_file} rw_file_perms;
+allow hal_fingerprint_default vendor_sysfs_fingerprint:dir search;
+
+allow hal_fingerprint_default vendor_fingerprint_data_file:{file chr_file} rw_file_perms;
+allow hal_fingerprint_default vendor_fingerprint_data_file:dir r_dir_perms;
+
+# Allow fingerprint HAL to read battery info
+allow hal_fingerprint_default sysfs_batteryinfo:dir { search };
+allow hal_fingerprint_default sysfs_batteryinfo:file r_file_perms;
+allow hal_fingerprint_default sysfs_pmu:dir { search };
+allow hal_fingerprint_default sysfs_pmu:file r_file_perms;
+
+get_prop(hal_fingerprint_default, vendor_fingerprint_prop)
+set_prop(hal_fingerprint_default, vendor_fingerprint_prop)
+
+# ---------------------------------------------------------------------------
+# MiOplusFingerprint-rs additions
+# ---------------------------------------------------------------------------
+
+# AIDL services registered by mfp-daemon (besides IFingerprint/default, which
+# is already allowed by platform hal_attribute_service(hal_fingerprint, ...)).
+type vendor_xiaomi_fingerprint_service, service_manager_type;
+type vendor_oplus_panel_service, service_manager_type;
+type vendor_oplus_touch_service, service_manager_type;
+
+allow hal_fingerprint_default vendor_xiaomi_fingerprint_service:service_manager { add find };
+allow hal_fingerprint_default vendor_oplus_panel_service:service_manager { add find };
+allow hal_fingerprint_default vendor_oplus_touch_service:service_manager { add find };
+
+# ro.hardware.fp.* (sideCap, fod, fod.c, fod.touch.ctl.version) is vendor_default_prop.
+get_prop(hal_fingerprint_default, vendor_default_prop)
+
+# Legacy HAL input/event access (FPC/Goodix) and optional DMA buffer.
+allow hal_fingerprint_default input_device:dir r_dir_perms;
+allow hal_fingerprint_default input_device:chr_file rw_file_perms;
+allow hal_fingerprint_default dmabuf_system_heap_device:chr_file r_file_perms;
+
+# Backlight is only read by OplusFingerprint::screen_state() on screen transitions.
+allow hal_fingerprint_default sysfs_leds:dir r_dir_perms;
+allow hal_fingerprint_default sysfs_leds:file r_file_perms;
+
+# mfp-daemon calls /system/bin/settings ("get secure ...") from arm().
+# /system/bin/settings is a shell script that runs /system/bin/cmd settings,
+# so the HAL needs to execute system_file and find the settings service.
+# vendor_executes_system_violators is the standard exemption attribute for this.
+typeattribute hal_fingerprint_default vendor_executes_system_violators;
+allow hal_fingerprint_default system_file:dir r_dir_perms;
+allow hal_fingerprint_default system_file:lnk_file r_file_perms;
+allow hal_fingerprint_default system_file:file { getattr open read execute map execute_no_trans };
+allow hal_fingerprint_default shell_exec:file rx_file_perms;
+allow hal_fingerprint_default toolbox_exec:file rx_file_perms;
+allow hal_fingerprint_default settings_service:service_manager find;
+
+# ---------------------------------------------------------------------------
+# Notes
+# ---------------------------------------------------------------------------
+# * MTK vendor sepolicy (device/mediatek/sepolicy_vndr/bsp/non_plat) already
+#   provides:
+#     fingerprint_device, teei_fp_device, teei_client_device, teei_control_file,
+#     tee_device, uhid_device, tkcore_admin_device, netlink socket, debugfs.
+#   Do NOT duplicate its /dev/goodix_fp file_contexts entry here.
+# * The daemon reads sys.user.0.ce_available (exported3_system_prop). Vendor
+#   domains are neverallowed to read exported3_system_prop on compatible-prop
+#   builds, so no allow is possible; the daemon logs a denial (or returns
+#   user-locked) and still authenticates through the legacy HAL. If you want to
+#   silence it, gate OplusFingerprint::arm() on FOD being enabled in code.

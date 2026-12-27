@@ -13,4 +13,5 @@
 - `OplusFingerprint` gating: TouchFeature calls, backlight/refresh-rate restore and AOD/doze hooks are skipped on side sensors; the panel stub reports UDFPS type `0` and ignores AOD hooks.
 - `main()` only starts the AOD/pickup helper when FOD is enabled.
 - Legacy HAL direct-open now also probes `fingerprint.<vendor>.default.so` and `fingerprint.<vendor>.mt6833.so`, matching the evergreen vendor blobs (`fpc`, `goodix`).
+- Added the everpal/MT6833 sepolicy overlay under `sepolicy/` (`hal_fingerprint_default.te` replacement, vendor `service_contexts` entries, `mfp-daemon` file context, init rc and notes).
 - Build-tested with `cargo check` on an `aarch64-linux-android` host; on-device testing is still required.

@@ -1,0 +1,9 @@
+# Vendor AIDL service labels for MiOplusFingerprint-rs.
+# Append these to your device's vendor service_contexts file
+# (e.g. device/xiaomi/mt6833-common/sepolicy/vendor/service_contexts).
+#
+# android.hardware.biometrics.fingerprint.IFingerprint/default is already
+# labelled hal_fingerprint_service by platform private/service_contexts.
+vendor.xiaomi.hardware.fingerprintextension.IXiaomiFingerprint/default   u:object_r:vendor_xiaomi_fingerprint_service:s0
+vendor.oplus.hardware.displaypanelfeature.IDisplayPanelFeature/default   u:object_r:vendor_oplus_panel_service:s0
+vendor.oplus.hardware.touch.IOplusTouch/default                          u:object_r:vendor_oplus_touch_service:s0

@@ -1,0 +1,4 @@
+# Label the MiOplusFingerprint-rs daemon with the existing fingerprint HAL domain.
+# Add this line to device/xiaomi/mt6833-common/sepolicy/vendor/file_contexts
+# (keep the existing stock service line if you still package that binary).
+/(vendor|system/vendor)/bin/hw/mfp-daemon    u:object_r:hal_fingerprint_default_exec:s0
